@@ -60,6 +60,13 @@ python server.py
 }
 ```
 
+## Running the tests
+
+There is a test implementation in `pytest` and you can call it with:
+```bash
+pytest -s
+```
+
 ## Configuration for Claude Desktop
 
 Add this to your Claude Desktop configuration file:
