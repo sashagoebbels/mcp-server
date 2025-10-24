@@ -8,7 +8,7 @@ A Model Context Protocol (MCP) server for managing users with their usernames, e
 - Store username, email address, and hardware inventory for each user
 - Search users by username or email
 - Query hardware inventory for specific users
-- In-memory storage (data persists during server runtime)
+- **Persistent SQLite storage** (data persists across server restarts)
 
 ## Installation
 
@@ -23,6 +23,16 @@ Run the server:
 ```bash
 python server.py
 ```
+
+Add sample users:
+
+```bash
+python add_users.py
+```
+
+## Database
+
+The server uses SQLite for persistent storage. The database file `users_inventory.db` is created automatically in the same directory as the server.
 
 ## Available Tools
 

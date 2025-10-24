@@ -5,15 +5,38 @@ MCP Server for User and Hardware Inventory Management
 
 import asyncio
 import json
-from typing import Any
+import sqlite3
+from typing import Any, Optional
 from mcp.server import Server
 from mcp.types import Tool, TextContent, Resource, Prompt
 import mcp.server.stdio
 
-# In-memory database for users
-users_db = {}
-next_user_id = 1
+# Database setup
+DB_PATH = "users_inventory.db"
 
+def init_database():
+    """Initialize the SQLite database."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL,
+            email TEXT NOT NULL,
+            hardware_inventory TEXT DEFAULT ''
+        )
+    ''')
+    conn.commit()
+    conn.close()
+
+def get_connection():
+    """Get a database connection."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+# Initialize database on startup
+init_database()
 
 app = Server("user-inventory-server")
 
@@ -140,36 +163,44 @@ async def list_tools() -> list[Tool]:
 @app.call_tool()
 async def call_tool(name: str, arguments: Any) -> list[TextContent]:
     """Handle tool calls."""
-    global next_user_id
     
     if name == "create_user":
         username = arguments.get("username")
         email = arguments.get("email")
         hardware_inventory = arguments.get("hardware_inventory", "")
         
-        user_id = next_user_id
-        next_user_id += 1
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO users (username, email, hardware_inventory) VALUES (?, ?, ?)",
+            (username, email, hardware_inventory)
+        )
+        user_id = cursor.lastrowid
+        conn.commit()
         
-        users_db[user_id] = {
-            "id": user_id,
-            "username": username,
-            "email": email,
-            "hardware_inventory": hardware_inventory
-        }
+        cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+        user = dict(cursor.fetchone())
+        conn.close()
         
         return [TextContent(
             type="text",
             text=json.dumps({
                 "success": True,
                 "user_id": user_id,
-                "user": users_db[user_id]
+                "user": user
             }, indent=2)
         )]
     
     elif name == "get_user":
         user_id = arguments.get("user_id")
         
-        if user_id not in users_db:
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+        row = cursor.fetchone()
+        conn.close()
+        
+        if row is None:
             return [TextContent(
                 type="text",
                 text=json.dumps({
@@ -182,27 +213,37 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
             type="text",
             text=json.dumps({
                 "success": True,
-                "user": users_db[user_id]
+                "user": dict(row)
             }, indent=2)
         )]
     
     elif name == "list_users":
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM users")
+        users = [dict(row) for row in cursor.fetchall()]
+        conn.close()
+        
         return [TextContent(
             type="text",
             text=json.dumps({
                 "success": True,
-                "count": len(users_db),
-                "users": list(users_db.values())
+                "count": len(users),
+                "users": users
             }, indent=2)
         )]
     
     elif name == "search_users":
         query = arguments.get("query", "").lower()
         
-        matching_users = [
-            user for user in users_db.values()
-            if query in user["username"].lower() or query in user["email"].lower()
-        ]
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT * FROM users WHERE LOWER(username) LIKE ? OR LOWER(email) LIKE ?",
+            (f"%{query}%", f"%{query}%")
+        )
+        matching_users = [dict(row) for row in cursor.fetchall()]
+        conn.close()
         
         return [TextContent(
             type="text",
@@ -216,7 +257,13 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
     elif name == "update_user":
         user_id = arguments.get("user_id")
         
-        if user_id not in users_db:
+        conn = get_connection()
+        cursor = conn.cursor()
+        
+        # Check if user exists
+        cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+        if cursor.fetchone() is None:
+            conn.close()
             return [TextContent(
                 type="text",
                 text=json.dumps({
@@ -225,25 +272,51 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 }, indent=2)
             )]
         
+        # Build update query dynamically
+        updates = []
+        params = []
         if "username" in arguments:
-            users_db[user_id]["username"] = arguments["username"]
+            updates.append("username = ?")
+            params.append(arguments["username"])
         if "email" in arguments:
-            users_db[user_id]["email"] = arguments["email"]
+            updates.append("email = ?")
+            params.append(arguments["email"])
         if "hardware_inventory" in arguments:
-            users_db[user_id]["hardware_inventory"] = arguments["hardware_inventory"]
+            updates.append("hardware_inventory = ?")
+            params.append(arguments["hardware_inventory"])
+        
+        if updates:
+            params.append(user_id)
+            cursor.execute(
+                f"UPDATE users SET {', '.join(updates)} WHERE id = ?",
+                params
+            )
+            conn.commit()
+        
+        cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+        user = dict(cursor.fetchone())
+        conn.close()
         
         return [TextContent(
             type="text",
             text=json.dumps({
                 "success": True,
-                "user": users_db[user_id]
+                "user": user
             }, indent=2)
         )]
     
     elif name == "delete_user":
         user_id = arguments.get("user_id")
         
-        if user_id not in users_db:
+        conn = get_connection()
+        cursor = conn.cursor()
+        
+        # Get user before deleting
+        cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+        row = cursor.fetchone()
+        
+        if row is None:
+            conn.close()
             return [TextContent(
                 type="text",
                 text=json.dumps({
@@ -252,7 +325,10 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 }, indent=2)
             )]
         
-        deleted_user = users_db.pop(user_id)
+        deleted_user = dict(row)
+        cursor.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        conn.commit()
+        conn.close()
         
         return [TextContent(
             type="text",
@@ -266,7 +342,13 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
     elif name == "get_hardware_inventory":
         user_id = arguments.get("user_id")
         
-        if user_id not in users_db:
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+        row = cursor.fetchone()
+        conn.close()
+        
+        if row is None:
             return [TextContent(
                 type="text",
                 text=json.dumps({
@@ -275,13 +357,14 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 }, indent=2)
             )]
         
+        user = dict(row)
         return [TextContent(
             type="text",
             text=json.dumps({
                 "success": True,
-                "user_id": user_id,
-                "username": users_db[user_id]["username"],
-                "hardware_inventory": users_db[user_id]["hardware_inventory"]
+                "user_id": user["id"],
+                "username": user["username"],
+                "hardware_inventory": user["hardware_inventory"]
             }, indent=2)
         )]
     
