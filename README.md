@@ -1,0 +1,84 @@
+# User Inventory MCP Server
+
+A Model Context Protocol (MCP) server for managing users with their usernames, email addresses, and hardware inventory.
+
+## Features
+
+- Create, read, update, and delete users
+- Store username, email address, and hardware inventory for each user
+- Search users by username or email
+- Query hardware inventory for specific users
+- In-memory storage (data persists during server runtime)
+
+## Installation
+
+```bash
+pip install -r requirements.txt
+```
+
+## Usage
+
+Run the server:
+
+```bash
+python server.py
+```
+
+## Available Tools
+
+1. **create_user** - Create a new user with username, email, and hardware inventory
+2. **get_user** - Get user information by user ID
+3. **list_users** - List all users in the system
+4. **search_users** - Search users by username or email
+5. **update_user** - Update user information
+6. **delete_user** - Delete a user by ID
+7. **get_hardware_inventory** - Get hardware inventory for a specific user
+
+## Example Usage
+
+### Create a User
+```json
+{
+  "username": "john_doe",
+  "email": "john@example.com",
+  "hardware_inventory": "MacBook Pro 16\", iPhone 14, iPad Air"
+}
+```
+
+### Search Users
+```json
+{
+  "query": "john"
+}
+```
+
+### Update Hardware Inventory
+```json
+{
+  "user_id": 1,
+  "hardware_inventory": "MacBook Pro 16\", iPhone 15, iPad Air, Apple Watch"
+}
+```
+
+## Configuration for Claude Desktop
+
+Add this to your Claude Desktop configuration file:
+
+**MacOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
+
+**Windows**: `%APPDATA%/Claude/claude_desktop_config.json`
+
+```json
+{
+  "mcpServers": {
+    "user-inventory": {
+      "command": "python",
+      "args": ["/path/to/mcp-server/server.py"]
+    }
+  }
+}
+```
+
+## License
+
+MIT
