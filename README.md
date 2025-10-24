@@ -4,11 +4,12 @@ A Model Context Protocol (MCP) server for managing users with their usernames, e
 
 ## Features
 
-- Create, read, update, and delete users
+- Create, read, update, and delete users in local database
 - Store username, email address, and hardware inventory for each user
-- Search users by username or email
+- Search users by username or email in local database
 - Query hardware inventory for specific users
 - **Persistent SQLite storage** (data persists across server restarts)
+- **JumpCloud API integration** to search and query users from JumpCloud
 
 ## Installation
 
@@ -34,15 +35,36 @@ python add_users.py
 
 The server uses SQLite for persistent storage. The database file `users_inventory.db` is created automatically in the same directory as the server.
 
+## JumpCloud Integration
+
+To enable JumpCloud integration, set the `JUMPCLOUD_API_KEY` environment variable:
+
+```bash
+export JUMPCLOUD_API_KEY="your_jumpcloud_api_key_here"
+python server.py
+```
+
+To get a JumpCloud API key:
+1. Log in to your JumpCloud admin console
+2. Go to Settings → API Settings
+3. Generate a new API key
+
+Without the API key set, JumpCloud tools will return an error message with instructions.
+
 ## Available Tools
 
+### Local Database Tools
 1. **create_user** - Create a new user with username, email, and hardware inventory
 2. **get_user** - Get user information by user ID
-3. **list_users** - List all users in the system
-4. **search_users** - Search users by username or email
+3. **list_users** - List all users in the local database
+4. **search_users** - Search users by username or email in local database
 5. **update_user** - Update user information
 6. **delete_user** - Delete a user by ID
 7. **get_hardware_inventory** - Get hardware inventory for a specific user
+
+### JumpCloud Integration Tools
+8. **search_jumpcloud_users** - Search users in JumpCloud by name, email, or username
+9. **get_jumpcloud_user** - Get detailed information about a specific JumpCloud user by ID
 
 ## Example Usage in GitHub Copilot CLI
 

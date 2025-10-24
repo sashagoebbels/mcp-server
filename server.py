@@ -6,6 +6,8 @@ MCP Server for User and Hardware Inventory Management
 import asyncio
 import json
 import sqlite3
+import os
+import requests
 from typing import Any, Optional
 from mcp.server import Server
 from mcp.types import Tool, TextContent, Resource, Prompt
@@ -13,6 +15,10 @@ import mcp.server.stdio
 
 # Database setup
 DB_PATH = "users_inventory.db"
+
+# JumpCloud API configuration
+JUMPCLOUD_API_KEY = os.environ.get("JUMPCLOUD_API_KEY", "")
+JUMPCLOUD_API_URL = "https://console.jumpcloud.com/api"
 
 def init_database():
     """Initialize the SQLite database."""
@@ -34,6 +40,48 @@ def get_connection():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+def get_jumpcloud_headers():
+    """Get headers for JumpCloud API requests."""
+    if not JUMPCLOUD_API_KEY:
+        raise ValueError("JUMPCLOUD_API_KEY environment variable not set")
+    return {
+        "x-api-key": JUMPCLOUD_API_KEY,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+    }
+
+def search_jumpcloud_users(query: str = None):
+    """Search users in JumpCloud."""
+    try:
+        headers = get_jumpcloud_headers()
+        url = f"{JUMPCLOUD_API_URL}/systemusers"
+        
+        params = {}
+        if query:
+            params['search'] = query
+        
+        response = requests.get(url, headers=headers, params=params, timeout=10)
+        response.raise_for_status()
+        return response.json()
+    except ValueError as e:
+        return {"error": str(e), "configured": False}
+    except requests.exceptions.RequestException as e:
+        return {"error": f"JumpCloud API error: {str(e)}", "configured": True}
+
+def get_jumpcloud_user(user_id: str):
+    """Get a specific user from JumpCloud by ID."""
+    try:
+        headers = get_jumpcloud_headers()
+        url = f"{JUMPCLOUD_API_URL}/systemusers/{user_id}"
+        
+        response = requests.get(url, headers=headers, timeout=10)
+        response.raise_for_status()
+        return response.json()
+    except ValueError as e:
+        return {"error": str(e), "configured": False}
+    except requests.exceptions.RequestException as e:
+        return {"error": f"JumpCloud API error: {str(e)}", "configured": True}
 
 # Initialize database on startup
 init_database()
@@ -152,6 +200,33 @@ async def list_tools() -> list[Tool]:
                     "user_id": {
                         "type": "integer",
                         "description": "The ID of the user"
+                    }
+                },
+                "required": ["user_id"]
+            }
+        ),
+        Tool(
+            name="search_jumpcloud_users",
+            description="Search users in JumpCloud by name, email, or username",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Search query to find users in JumpCloud (optional, returns all if not provided)"
+                    }
+                }
+            }
+        ),
+        Tool(
+            name="get_jumpcloud_user",
+            description="Get detailed information about a specific JumpCloud user by their ID",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "user_id": {
+                        "type": "string",
+                        "description": "The JumpCloud user ID"
                     }
                 },
                 "required": ["user_id"]
@@ -365,6 +440,78 @@ async def call_tool(name: str, arguments: Any) -> list[TextContent]:
                 "user_id": user["id"],
                 "username": user["username"],
                 "hardware_inventory": user["hardware_inventory"]
+            }, indent=2)
+        )]
+    
+    elif name == "search_jumpcloud_users":
+        query = arguments.get("query")
+        result = search_jumpcloud_users(query)
+        
+        if "error" in result:
+            if not result.get("configured", True):
+                return [TextContent(
+                    type="text",
+                    text=json.dumps({
+                        "success": False,
+                        "error": result["error"],
+                        "hint": "Set the JUMPCLOUD_API_KEY environment variable to enable JumpCloud integration"
+                    }, indent=2)
+                )]
+            else:
+                return [TextContent(
+                    type="text",
+                    text=json.dumps({
+                        "success": False,
+                        "error": result["error"]
+                    }, indent=2)
+                )]
+        
+        # Extract relevant user information
+        users = []
+        if isinstance(result, dict) and "results" in result:
+            users = result["results"]
+        elif isinstance(result, list):
+            users = result
+        
+        return [TextContent(
+            type="text",
+            text=json.dumps({
+                "success": True,
+                "source": "JumpCloud",
+                "count": len(users),
+                "users": users
+            }, indent=2)
+        )]
+    
+    elif name == "get_jumpcloud_user":
+        user_id = arguments.get("user_id")
+        result = get_jumpcloud_user(user_id)
+        
+        if "error" in result:
+            if not result.get("configured", True):
+                return [TextContent(
+                    type="text",
+                    text=json.dumps({
+                        "success": False,
+                        "error": result["error"],
+                        "hint": "Set the JUMPCLOUD_API_KEY environment variable to enable JumpCloud integration"
+                    }, indent=2)
+                )]
+            else:
+                return [TextContent(
+                    type="text",
+                    text=json.dumps({
+                        "success": False,
+                        "error": result["error"]
+                    }, indent=2)
+                )]
+        
+        return [TextContent(
+            type="text",
+            text=json.dumps({
+                "success": True,
+                "source": "JumpCloud",
+                "user": result
             }, indent=2)
         )]
     
