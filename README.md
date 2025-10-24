@@ -50,35 +50,19 @@ The server uses SQLite for persistent storage. The database file `users_inventor
    ```
    /mcp add
    ```
-2. Answer all the questions. The server type is local, the server command is `python server.py`.
-3. Start typing the commands:
+2. Run the script to install the fixtures:
    ```
-   add a user to the Inventory_Server
+   python add_users.py
    ```
-
-### Create a User
-```json
-{
-  "username": "john_doe",
-  "email": "john@example.com",
-  "hardware_inventory": "MacBook Pro 16\", iPhone 14, iPad Air"
-}
-```
-
-### Search Users
-```json
-{
-  "query": "john"
-}
-```
-
-### Update Hardware Inventory
-```json
-{
-  "user_id": 1,
-  "hardware_inventory": "MacBook Pro 16\", iPhone 15, iPad Air, Apple Watch"
-}
-```
+3. Answer all the questions. The server type is local, the server command is `python [/absolute/path]/server.py`.
+4. Start typing the commands:
+   ```
+   list users
+   ```
+   or
+   ```
+   which user does use a mac
+   ```
 
 ## Running the tests
 
@@ -86,26 +70,3 @@ There is a test implementation in `pytest` and you can call it with:
 ```bash
 pytest -s
 ```
-
-## Configuration for Claude Desktop
-
-Add this to your Claude Desktop configuration file:
-
-**MacOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-
-**Windows**: `%APPDATA%/Claude/claude_desktop_config.json`
-
-```json
-{
-  "mcpServers": {
-    "user-inventory": {
-      "command": "python",
-      "args": ["/path/to/mcp-server/server.py"]
-    }
-  }
-}
-```
-
-## License
-
-MIT
