@@ -34,7 +34,17 @@ python server.py
 6. **delete_user** - Delete a user by ID
 7. **get_hardware_inventory** - Get hardware inventory for a specific user
 
-## Example Usage
+## Example Usage in GitHub Copilot CLI
+
+1. Add the MEC server to Copilot after starting copilot:
+   ```
+   /mcp add
+   ```
+2. Answer all the questions. The server type is local, the server command is `python server.py`.
+3. Start typing the commands:
+   ```
+   add a user to the Inventory_Server
+   ```
 
 ### Create a User
 ```json
